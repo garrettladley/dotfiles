@@ -6,6 +6,8 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 brewfile="${repo_root}/Brewfile"
 git_config="${repo_root}/git/config"
 macos_defaults="${repo_root}/macos/defaults.sh"
+t3code_settings="${repo_root}/t3code/settings.json"
+t3code_target="${HOME}/.t3/userdata/settings.json"
 
 dry_run=false
 check_only=false
@@ -113,6 +115,34 @@ has_git_include() {
   return 1
 }
 
+has_t3code_settings() {
+  [[ -f "$t3code_target" ]] &&
+    jq -e --slurpfile managed "$t3code_settings" \
+      '. + $managed[0] == .' "$t3code_target" >/dev/null 2>&1
+}
+
+# T3 Code keeps machine-local state in the same file, so replace only the managed
+# top-level keys rather than linking it.
+apply_t3code_settings() {
+  local target_dir
+  local temp_file
+
+  target_dir="$(dirname -- "$t3code_target")"
+  mkdir -p -- "$target_dir"
+  temp_file="$(mktemp "${target_dir}/settings.json.XXXXXX")"
+
+  if [[ -f "$t3code_target" ]]; then
+    jq -s '.[0] + .[1]' "$t3code_target" "$t3code_settings" >"$temp_file"
+  else
+    jq . "$t3code_settings" >"$temp_file"
+  fi || {
+    rm -f -- "$temp_file"
+    return 1
+  }
+
+  mv -- "$temp_file" "$t3code_target"
+}
+
 is_macos() {
   [[ "$(uname -s)" == "Darwin" ]]
 }
@@ -216,6 +246,15 @@ preflight_links() {
     fi
   done
 
+  if [[ -L "$t3code_target" ]]; then
+    printf 'install: conflict: %s is a symlink\n' "$t3code_target" >&2
+    ((conflict_count += 1))
+  elif [[ -e "$t3code_target" ]] && command -v jq >/dev/null 2>&1 &&
+    ! jq -e 'type == "object"' "$t3code_target" >/dev/null 2>&1; then
+    printf 'install: conflict: %s is not a JSON object\n' "$t3code_target" >&2
+    ((conflict_count += 1))
+  fi
+
   if ((conflict_count > 0)); then
     printf 'install: refusing to change anything; resolve the conflicts above\n' >&2
     return 1
@@ -245,6 +284,11 @@ check_installation() {
 
   if ! has_git_include; then
     printf 'check: missing Git include: %s\n' "$git_config" >&2
+    failed=true
+  fi
+
+  if ! has_t3code_settings; then
+    printf 'check: managed T3 Code settings do not match: %s\n' "$t3code_target" >&2
     failed=true
   fi
 
@@ -296,6 +340,9 @@ if [[ "$dry_run" == true ]]; then
   if ! has_git_include; then
     printf 'git include: %s\n' "$git_config"
   fi
+  if ! has_t3code_settings; then
+    printf 'T3 Code settings: merge %s into %s\n' "$t3code_settings" "$t3code_target"
+  fi
   if [[ "$skip_brew" == false ]]; then
     printf 'brew bundle: %s\n' "$brewfile"
   fi
@@ -336,4 +383,9 @@ done
 if ! has_git_include; then
   git config --global --add include.path "$git_config"
   printf 'configured Git include: %s\n' "$git_config"
+fi
+
+if ! has_t3code_settings; then
+  apply_t3code_settings
+  printf 'configured T3 Code settings: %s\n' "$t3code_target"
 fi

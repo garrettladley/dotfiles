@@ -9,6 +9,9 @@ trap 'rm -rf -- "$test_root"' EXIT
 installed_home="${test_root}/installed"
 mkdir -p "$installed_home"
 printf '[alias]\n\tlocal = status\n' >"${installed_home}/.gitconfig"
+t3code_target="${installed_home}/.t3/userdata/settings.json"
+mkdir -p "$(dirname -- "$t3code_target")"
+printf '{"favorites":[],"addProjectBaseDirectory":"~/local"}\n' >"$t3code_target"
 
 HOME="$installed_home" GIT_CONFIG_NOSYSTEM=1 \
   "$repo_root/install.sh" --skip-brew --skip-macos >"${test_root}/first-install.log"
@@ -19,6 +22,10 @@ HOME="$installed_home" GIT_CONFIG_NOSYSTEM=1 \
 HOME="$installed_home" GIT_CONFIG_NOSYSTEM=1 \
   git config --global --get alias.local |
   grep -Fx status >/dev/null
+
+jq -e --slurpfile managed "$repo_root/t3code/settings.json" \
+  '. == {addProjectBaseDirectory: "~/local"} + $managed[0]' \
+  "$t3code_target" >/dev/null
 
 link_count=0
 while IFS= read -r link; do
@@ -60,5 +67,22 @@ fi
 grep -F 'refusing to change anything' "${test_root}/conflict.log" >/dev/null
 find "$conflict_home" -print | sort >"${test_root}/after-conflict"
 cmp "${test_root}/before-conflict" "${test_root}/after-conflict"
+
+fresh_home="${test_root}/fresh"
+mkdir -p "$fresh_home"
+HOME="$fresh_home" GIT_CONFIG_NOSYSTEM=1 \
+  "$repo_root/install.sh" --skip-brew --skip-macos >/dev/null
+cmp "$repo_root/t3code/settings.json" "${fresh_home}/.t3/userdata/settings.json"
+
+invalid_home="${test_root}/invalid"
+mkdir -p "${invalid_home}/.t3/userdata"
+printf '{invalid\n' >"${invalid_home}/.t3/userdata/settings.json"
+if HOME="$invalid_home" GIT_CONFIG_NOSYSTEM=1 \
+  "$repo_root/install.sh" --skip-brew --skip-macos 2>"${test_root}/invalid.log"; then
+  printf 'expected invalid T3 Code settings to fail\n' >&2
+  exit 1
+fi
+grep -F 'is not a JSON object' "${test_root}/invalid.log" >/dev/null
+[[ ! -e "${invalid_home}/.config" ]]
 
 printf 'install test: passed\n'

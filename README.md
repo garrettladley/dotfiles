@@ -25,6 +25,10 @@ symlinks must be resolved manually.
   Add files within these trees without registering them individually.
 - **Git include:** [git/config](git/config) is included from the user's global
   Git configuration, preserving machine-local settings and credentials.
+- **Merged settings:** The top-level keys in
+  [t3code/settings.json](t3code/settings.json) replace their counterparts in
+  T3 Code's settings, preserving everything else. Changes made in the app are not
+  written back; update this file and rerun the installer.
 - **Applied state:** [Brewfile](Brewfile) defines packages and applications;
   [macos/defaults.sh](macos/defaults.sh) defines native preferences and the Dock
   layout. Rerun the installer after changing these sources. On macOS, the
