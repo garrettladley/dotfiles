@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.5.5/schema.json",
   "files": {
-    "includes": ["zed/settings.json"]
+    "includes": ["t3code/settings.json", "zed/settings.json"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -20,5 +20,19 @@
     "formatter": {
       "trailingCommas": "all"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["t3code/settings.json"],
+      "json": {
+        "parser": {
+          "allowComments": false,
+          "allowTrailingCommas": false
+        },
+        "formatter": {
+          "trailingCommas": "none"
+        }
+      }
+    }
+  ]
 }
